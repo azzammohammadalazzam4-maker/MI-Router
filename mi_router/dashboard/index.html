@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MI-Router — Intelligent Model Routing</title>
+<style>
+  :root{
+    --bg:#0a0c11; --panel:#11141c; --panel2:#171b26; --line:#242a39;
+    --text:#e7eaf3; --muted:#8a93a8; --accent:#a78bfa; --accent2:#38bdf8;
+    --ok:#34d399; --warn:#fbbf24; --err:#f87171; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{display:flex;gap:14px;align-items:center;padding:14px 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(10,12,17,.94);backdrop-filter:blur(8px);z-index:6}
+  .brand{font-weight:700;letter-spacing:.3px}.brand b{color:var(--accent)}
+  .pill{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted)}
+  .spacer{flex:1}
+  main{display:grid;grid-template-columns:210px 1fr;min-height:calc(100vh - 55px)}
+  nav{border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+  nav button{all:unset;cursor:pointer;padding:8px 12px;border-radius:8px;color:var(--muted);font-size:13px}
+  nav button:hover{background:var(--panel)}
+  nav button.active{background:var(--panel2);color:var(--text);box-shadow:inset 2px 0 0 var(--accent)}
+  section{padding:22px 24px;overflow:auto}
+  h1{font-size:20px;margin:0 0 4px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 0 10px}
+  .sub{color:var(--muted);margin:0 0 18px}
+  .grid{display:grid;gap:14px}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .kl{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+  .kv{font-size:25px;font-weight:650;margin-top:6px;font-variant-numeric:tabular-nums}
+  .kn{font-size:11px;color:var(--muted);margin-top:2px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:500;padding:8px;border-bottom:1px solid var(--line)}
+  td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:hover td{background:var(--panel2)}
+  .mono{font-family:var(--mono);font-size:12px}
+  .muted{color:var(--muted)}
+  .tag{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
+  .ok{color:var(--ok)}.err{color:var(--err)}.warn{color:var(--warn)}
+  input,select,textarea{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font:inherit;width:100%}
+  input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--accent)}
+  button.btn{background:var(--accent);color:#12091f;border:0;border-radius:8px;padding:8px 14px;font-weight:650;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:0 0 auto}.row .grow{flex:1 1 260px}
+  .empty{padding:22px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)}
+  .bar{height:8px;border-radius:999px;background:var(--panel2);overflow:hidden}
+  .bar>div{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+  .chart{display:flex;align-items:flex-end;gap:4px;height:120px;padding-top:8px}
+  .chart .col{flex:1;background:linear-gradient(180deg,var(--accent2),rgba(56,189,248,.15));border-radius:3px 3px 0 0;min-height:2px}
+  label.field{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:4px}
+  .kvrow{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;width:min(760px,94%);max-height:86vh;overflow:auto}
+  dialog::backdrop{background:rgba(0,0,0,.65)}
+  pre{background:var(--panel2);padding:12px;border-radius:8px;overflow:auto;font-family:var(--mono);font-size:12px;max-height:340px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">MI<b>·</b>Router</div>
+  <span class="pill" id="health">connecting…</span>
+  <span class="pill" id="authpill"></span>
+  <div class="spacer"></div>
+  <button class="btn ghost" id="refresh">Refresh</button>
+</header>
+<main><nav id="nav"></nav><section id="view"></section></main>
+<dialog id="modal"><div id="modal-body"></div></dialog>
+<script>
+const state = { view:"overview", token: "" };
+const NAV = [
+  ["overview","Overview"],["registry","Model Registry"],["providers","Provider Connections"],
+  ["rules","Routing Rules"],["history","Request History"],["cost","Cost Analytics"],
+  ["performance","Performance Comparison"],["budgets","Budgets"],["playground","Routing Playground"],
+  ["settings","Settings"]
+];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = v => v == null ? "—" : (Math.abs(v) < 0.01 ? "$"+Number(v).toFixed(6) : "$"+Number(v).toFixed(4));
+const ms = v => v == null ? "—" : Math.round(v)+" ms";
+const ago = iso => { if(!iso) return "—"; const d=(Date.now()-new Date(iso).getTime())/1000;
+  if(isNaN(d)) return iso; if(d<60) return Math.max(0,Math.round(d))+"s ago";
+  if(d<3600) return Math.round(d/60)+"m ago"; if(d<86400) return Math.round(d/3600)+"h ago";
+  return Math.round(d/86400)+"d ago"; };
+
+async function api(path, opts){
+  const token = sessionStorage.getItem("mi-router-token") || "";
+  const headers = Object.assign({"Content-Type":"application/json"}, token?{Authorization:"Bearer "+token}:{});
+  const res = await fetch(path, Object.assign({headers}, opts||{}));
+  if(res.status === 401){
+    const supplied = prompt("This router requires an API key (MI_ROUTER_API_KEY):");
+    if(supplied){ sessionStorage.setItem("mi-router-token", supplied); return api(path, opts); }
+    throw new Error("unauthorized");
+  }
+  if(!res.ok) throw new Error(res.status+" "+(await res.text()).slice(0,300));
+  return res.json();
+}
+function renderNav(){
+  document.getElementById("nav").innerHTML = NAV.map(([id,label]) =>
+    `<button data-view="${id}" class="${state.view===id?"active":""}">${label}</button>`).join("");
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => { state.view=b.dataset.view; render(); });
+}
+function kpi(label,value,note){ return `<div class="card"><div class="kl">${esc(label)}</div>
+  <div class="kv">${esc(value)}</div><div class="kn">${esc(note||"")}</div></div>`; }
+
+async function render(){
+  renderNav();
+  const view = document.getElementById("view");
+  view.innerHTML = `<div class="muted">loading…</div>`;
+  try{
+    const fn = {overview:renderOverview, registry:renderRegistry, providers:renderProviders,
+      rules:renderRules, history:renderHistory, cost:renderCost, performance:renderPerformance,
+      budgets:renderBudgets, playground:renderPlayground, settings:renderSettings}[state.view];
+    await fn(view);
+  }catch(err){
+    view.innerHTML = `<h1>Unavailable</h1><p class="err mono">${esc(err.message)}</p>`;
+  }
+}
+
+async function renderOverview(view){
+  const [stats, cost, perf] = await Promise.all([api("/api/stats"), api("/api/analytics/cost?days=30"), api("/api/analytics/performance")]);
+  const daily = cost.daily || [];
+  const maxDay = Math.max(1, ...daily.map(d=>d.estimated_usd));
+  const routing = stats.by_model || [];
+  const maxRoute = Math.max(1, ...routing.map(r=>r.count));
+  view.innerHTML = `
+    <h1>Overview</h1><p class="sub">Every number below comes from stored execution records — no simulated traffic.</p>
+    <div class="grid kpis">
+      ${kpi("Requests routed", stats.requests, `${stats.successful} successful`)}
+      ${kpi("Success rate", stats.success_rate==null?"—":(stats.success_rate*100).toFixed(1)+"%", `${stats.errors} provider/all-candidate failures`)}
+      ${kpi("Avg latency", ms(stats.avg_latency_ms), "selected model, end to end")}
+      ${kpi("Estimated spend", money(stats.estimated_spend_usd), "from configured prices")}
+      ${kpi("Provider-reported", money(stats.reported_spend_usd), "only when the provider reports it")}
+      ${kpi("Fallbacks", stats.fallback_requests, "requests that survived a failure")}
+      ${kpi("Local requests", stats.local_requests, `${stats.cloud_requests} cloud`)}
+      ${kpi("Verified providers", stats.providers_configured, "with credentials present")}
+    </div>
+    <h2>Spend, last ${cost.window_days} days</h2>
+    <div class="card">${daily.length? `<div class="chart">${daily.map(d=>`<div class="col" style="height:${Math.max(2,Math.round(d.estimated_usd/maxDay*100))}%;" title="${d.day}: ${money(d.estimated_usd)} (${d.requests} req)"></div>`).join("")}</div>
+      <div class="row mono muted" style="justify-content:space-between;margin-top:6px"><span>${daily[0].day}</span><span>${daily[daily.length-1].day}</span></div>`
+      : `<div class="empty">No completed requests yet. Send one through <span class="mono">POST /v1/chat/completions</span>.</div>`}</div>
+    <h2>Routing distribution</h2>
+    <div class="card">${routing.length? routing.map(r=>`<div style="margin-bottom:10px">
+      <div class="row" style="justify-content:space-between"><span>${esc(r.model)} <span class="tag">${esc(r.provider)}</span></span>
+      <span class="mono muted">${r.count} · ${money(r.cost)} · ${ms(r.avg_latency)}</span></div>
+      <div class="bar" style="margin-top:5px"><div style="width:${Math.round(r.count/maxRoute*100)}%"></div></div></div>`).join("")
+      : `<div class="empty">No routing decisions recorded yet.</div>`}</div>
+    <h2>Task categories</h2>
+    <div class="card">${(stats.by_category||[]).length? `<table><thead><tr><th>Category</th><th>Requests</th></tr></thead><tbody>
+      ${stats.by_category.map(c=>`<tr><td>${esc(c.category.replace(/_/g," "))}</td><td class="mono">${c.count}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="empty">No classifications recorded yet.</div>`}</div>`;
+}
+
+async function renderRegistry(view){
+  const models = await api("/api/models");
+  view.innerHTML = `<h1>Model Registry</h1><p class="sub">Capability profiles and prices drive routing. Edit prices to match your providers.</p>
+    <div class="card">${models.length? `<table><thead><tr><th>Model</th><th>Provider</th><th>Context</th><th>In / Out per Mtok</th><th>Latency prior</th><th>Observed</th><th>Success</th><th>State</th></tr></thead><tbody>
+      ${models.map(m=>`<tr><td><strong>${esc(m.name)}</strong><div class="muted mono">${esc(m.display_name)}</div></td>
+      <td>${esc(m.provider)}</td><td class="mono">${(m.capability.context_window||0).toLocaleString()}</td>
+      <td class="mono">${m.pricing.input_per_mtok} / ${m.pricing.output_per_mtok}</td>
+      <td class="mono">${ms(m.latency_prior_ms)}</td><td class="mono">${m.latency_observed_ms?ms(m.latency_observed_ms):"—"}</td>
+      <td class="mono">${m.success.rate==null?"—":(m.success.rate*100).toFixed(0)+"%"} <span class="muted">(${m.success.total})</span></td>
+      <td><button class="btn ghost" data-toggle="${esc(m.name)}" data-enabled="${m.enabled}">${m.enabled?"disable":"enable"}</button></td></tr>`).join("")}
+    </tbody></table>`:`<div class="empty">No models registered.</div>`}</div>
+    <h2>Capability profiles</h2>
+    <div class="card"><table><thead><tr><th>Model</th><th>Top categories</th><th>Vision</th><th>Tools</th><th>Local</th></tr></thead><tbody>
+      ${models.map(m=>{const q=m.capability.quality||{};const top=Object.entries(q).sort((a,b)=>b[1]-a[1]).slice(0,3)
+        .map(([k,v])=>`${k.replace(/_/g," ")} ${v.toFixed(2)}`).join(" · ");
+        return `<tr><td>${esc(m.name)}</td><td class="muted">${esc(top)}</td>
+        <td>${m.capability.supports_vision?"yes":"no"}</td><td>${m.capability.supports_tools?"yes":"no"}</td>
+        <td>${m.capability.local?"local":"cloud"}</td></tr>`}).join("")}
+    </tbody></table></div>`;
+  document.querySelectorAll("[data-toggle]").forEach(btn => btn.onclick = async () => {
+    await api(`/api/models/${encodeURIComponent(btn.dataset.toggle)}`,
+      {method:"PATCH", body: JSON.stringify({enabled: btn.dataset.enabled !== "true"})});
+    render();
+  });
+}
+
+async function renderProviders(view){
+  const providers = await api("/api/providers");
+  view.innerHTML = `<h1>Provider Connections</h1><p class="sub">Keys are read from the environment or a local secrets file and are never returned by the API.</p>
+    <div class="card">${providers.length?`<table><thead><tr><th>Provider</th><th>Kind</th><th>Base URL</th><th>Key</th><th>Models</th><th>Actions</th></tr></thead><tbody>
+      ${providers.map(p=>`<tr><td><strong>${esc(p.name)}</strong><div class="muted mono">${esc(p.id).slice(0,8)}</div></td>
+      <td class="tag">${esc(p.kind)}</td><td class="mono muted">${esc(p.base_url)}</td>
+      <td>${p.api_key_set?`<span class="ok">set ${esc(p.api_key_hint)}</span>`:`<span class="warn">not set</span>`}</td>
+      <td class="mono">${p.models.length}</td>
+      <td><button class="btn ghost" data-key="${esc(p.id)}" data-name="${esc(p.name)}">set key</button>
+      <button class="btn ghost" data-discover="${esc(p.id)}">discover</button></td></tr>`).join("")}
+    </tbody></table>`:`<div class="empty">No providers configured.</div>`}</div>
+    <h2>Add an OpenAI-compatible provider</h2>
+    <div class="card"><div class="row">
+      <div class="grow"><label class="field">Name</label><input id="p-name" placeholder="groq" /></div>
+      <div class="grow"><label class="field">Base URL</label><input id="p-url" placeholder="https://api.groq.com/openai/v1" /></div>
+      <div><label class="field">Kind</label><select id="p-kind">
+        <option>openai_compatible</option><option>openai</option><option>anthropic</option><option>gemini</option><option>ollama</option></select></div>
+      <div style="align-self:end"><button class="btn" id="p-add">Add</button></div>
+    </div><p class="muted" style="margin-top:8px">Models are registered per provider with explicit prices and capability profiles.</p></div>`;
+  document.querySelectorAll("[data-key]").forEach(btn => btn.onclick = async () => {
+    const key = prompt(`API key for ${btn.dataset.name} (stored in the local secrets file, never logged):`);
+    if(!key) return;
+    await api(`/api/providers/${btn.dataset.key}/key`, {method:"POST", body:JSON.stringify({api_key:key})});
+    render();
+  });
+  document.querySelectorAll("[data-discover]").forEach(btn => btn.onclick = async () => {
+    try{
+      const res = await api(`/api/providers/${btn.dataset.discover}/discover`, {method:"POST"});
+      document.getElementById("modal-body").innerHTML = `<h2 style="margin-top:0">Discovered models — ${esc(res.provider)}</h2>
+        ${res.models.length?`<pre>${esc(res.models.join("\n"))}</pre>`:"<p>Provider returned no models.</p>"}`;
+      document.getElementById("modal").showModal();
+    }catch(err){ alert("Discovery failed: "+err.message); }
+  });
+  document.getElementById("p-add").onclick = async () => {
+    const body = {name:document.getElementById("p-name").value.trim(),
+                  base_url:document.getElementById("p-url").value.trim(),
+                  kind:document.getElementById("p-kind").value};
+    if(!body.name || !body.base_url) return alert("Name and base URL are required.");
+    await api("/api/providers", {method:"POST", body:JSON.stringify(body)});
+    render();
+  };
+}
+
+async function renderRules(view){
+  const rules = await api("/api/rules");
+  view.innerHTML = `<h1>Routing Rules</h1><p class="sub">Rules are evaluated by priority before the strategy is applied.</p>
+    <div class="card">${rules.length?`<table><thead><tr><th>#</th><th>Name</th><th>Match</th><th>Action</th><th></th></tr></thead><tbody>
+      ${rules.map(r=>`<tr><td class="mono">${r.priority}</td><td>${esc(r.name)}</td>
+      <td class="muted">${esc(r.match_category||"any")} ${(r.match_keywords||[]).map(k=>`<span class="tag">${esc(k)}</span>`).join("")}</td>
+      <td class="mono">${esc(r.force_model||r.force_provider||r.strategy||"—")}</td>
+      <td><button class="btn ghost" data-del="${esc(r.id)}">delete</button></td></tr>`).join("")}
+    </tbody></table>`:`<div class="empty">No custom rules. The chosen strategy is applied to every request.</div>`}</div>
+    <h2>New rule</h2><div class="card"><div class="row">
+      <div class="grow"><label class="field">Name</label><input id="r-name" /></div>
+      <div><label class="field">Priority</label><input id="r-prio" type="number" value="100" /></div>
+      <div><label class="field">Category</label><select id="r-cat"><option value="">any</option>
+        ${["simple_question","summarization","translation","basic_coding","complex_coding","debugging","math_reasoning","research","architecture_design","multimodal"].map(c=>`<option>${c}</option>`).join("")}</select></div>
+      <div><label class="field">Strategy</label><select id="r-strat"><option value="">keep</option>
+        ${["cost","quality","balanced","speed","local_first"].map(s=>`<option>${s}</option>`).join("")}</select></div>
+      <div class="grow"><label class="field">Force model</label><input id="r-model" placeholder="optional model name" /></div>
+      <div style="align-self:end"><button class="btn" id="r-add">Add rule</button></div>
+    </div></div>`;
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    await api(`/api/rules/${b.dataset.del}`, {method:"DELETE"}); render();
+  });
+  document.getElementById("r-add").onclick = async () => {
+    const body = {name: document.getElementById("r-name").value.trim() || "rule",
+      priority: parseInt(document.getElementById("r-prio").value||"100",10),
+      match_category: document.getElementById("r-cat").value || null,
+      strategy: document.getElementById("r-strat").value || null,
+      force_model: document.getElementById("r-model").value.trim() || null};
+    await api("/api/rules", {method:"POST", body:JSON.stringify(body)}); render();
+  };
+}
+
+async function renderHistory(view){
+  const rows = await api("/api/requests?limit=100");
+  view.innerHTML = `<h1>Request History</h1><p class="sub">Actual provider executions, including failures and fallbacks.</p>
+    <div class="card">${rows.length?`<table><thead><tr><th>When</th><th>Category</th><th>Model</th><th>Strategy</th><th>Tokens</th><th>Cost</th><th>Latency</th><th>Status</th><th></th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td class="muted mono">${ago(r.created_at)}</td><td>${esc(r.category.replace(/_/g," "))}</td>
+      <td><strong>${esc(r.selected_model)}</strong><div class="muted mono">${esc(r.provider)}</div></td>
+      <td class="tag">${esc(r.strategy)}</td><td class="mono">${r.prompt_tokens}/${r.completion_tokens}</td>
+      <td class="mono">${money(r.cost_reported != null ? r.cost_reported : r.cost_estimated)}</td>
+      <td class="mono">${ms(r.latency_ms)}</td>
+      <td class="${r.status==="ok"?"ok":"err"}">${esc(r.status)}${r.fallback_used?' <span class="warn">fallback</span>':""}</td>
+      <td><button class="btn ghost" data-detail="${esc(r.id)}">details</button></td></tr>`).join("")}
+    </tbody></table>`:`<div class="empty">No requests recorded yet.</div>`}</div>`;
+  document.querySelectorAll("[data-detail]").forEach(b => b.onclick = async () => {
+    const detail = await api(`/api/requests/${b.dataset.detail}`);
+    document.getElementById("modal-body").innerHTML = `<h2 style="margin-top:0">Request ${esc(detail.request.request_id)}</h2>
+      <div class="kvrow"><span>Status</span><span class="${detail.request.status==="ok"?"ok":"err"}">${esc(detail.request.status)}</span></div>
+      <div class="kvrow"><span>Selected</span><span class="mono">${esc(detail.request.selected_model)} @ ${esc(detail.request.provider)}</span></div>
+      <div class="kvrow"><span>Reason</span><span class="muted" style="max-width:60%">${esc(detail.request.routing_reason)}</span></div>
+      <div class="kvrow"><span>Tokens</span><span class="mono">${detail.request.prompt_tokens} in / ${detail.request.completion_tokens} out (est ${detail.request.prompt_tokens_est})</span></div>
+      <div class="kvrow"><span>Cost</span><span class="mono">estimated ${money(detail.request.cost_estimated)} · reported ${detail.request.cost_reported==null?"n/a":money(detail.request.cost_reported)}</span></div>
+      <h2>Attempts</h2><pre>${esc(JSON.stringify(detail.attempts,null,2))}</pre>
+      <h2>Routing decision</h2><pre>${esc(JSON.stringify(detail.decision,null,2))}</pre>`;
+    document.getElementById("modal").showModal();
+  });
+}
+
+async function renderCost(view){
+  const [cost, stats] = await Promise.all([api("/api/analytics/cost?days=90"), api("/api/stats")]);
+  view.innerHTML = `<h1>Cost Analytics</h1><p class="sub">Estimated cost uses your configured prices; reported cost is only shown when a provider returns it.</p>
+    <div class="grid kpis">${kpi("Estimated (90d)", money(cost.totals.estimated_usd), "from token usage × prices")}
+    ${kpi("Reported (90d)", money(cost.totals.reported_usd), "provider-supplied, may be partial")}
+    ${kpi("All-time estimated", money(stats.estimated_spend_usd), `${stats.successful} successful calls`)}</div>
+    <h2>By model</h2>
+    <div class="card">${cost.by_model.length?`<table><thead><tr><th>Model</th><th>Provider</th><th>Requests</th><th>Input tokens</th><th>Output tokens</th><th>Estimated</th><th>Reported</th></tr></thead><tbody>
+      ${cost.by_model.map(r=>`<tr><td>${esc(r.model)}</td><td class="muted">${esc(r.provider)}</td><td class="mono">${r.requests}</td>
+      <td class="mono">${r.prompt_tokens}</td><td class="mono">${r.completion_tokens}</td>
+      <td class="mono">${money(r.estimated_usd)}</td><td class="mono muted">${money(r.reported_usd)}</td></tr>`).join("")}
+    </tbody></table>`:`<div class="empty">No cost records in this window.</div>`}</div>
+    <h2>Daily</h2><div class="card">${cost.daily.length?`<table><thead><tr><th>Day</th><th>Requests</th><th>Estimated</th></tr></thead><tbody>
+      ${cost.daily.slice().reverse().map(d=>`<tr><td class="mono">${d.day}</td><td class="mono">${d.requests}</td><td class="mono">${money(d.estimated_usd)}</td></tr>`).join("")}
+    </tbody></table>`:`<div class="empty">No daily data.</div>`}</div>`;
+}
+
+async function renderPerformance(view){
+  const rows = await api("/api/analytics/performance");
+  view.innerHTML = `<h1>Performance Comparison</h1><p class="sub">Measured on your own workload. Empty columns mean no observations yet.</p>
+    <div class="card"><table><thead><tr><th>Model</th><th>Provider</th><th>Requests</th><th>Success</th><th>Avg latency</th><th>Prior latency</th><th>Feedback</th><th>Price in/out</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${esc(r.model)} ${r.local?'<span class="tag">local</span>':""}</td><td class="muted">${esc(r.provider)}</td>
+      <td class="mono">${r.samples}</td><td class="mono ${r.success_rate!=null&&r.success_rate<0.9?"warn":""}">${r.success_rate==null?"—":(r.success_rate*100).toFixed(0)+"%"}</td>
+      <td class="mono">${r.avg_latency_ms==null?"—":ms(r.avg_latency_ms)}</td><td class="mono muted">${ms(r.prior_latency_ms)}</td>
+      <td class="mono">${r.feedback_count?`${(r.feedback_score*100).toFixed(0)}% of ${r.feedback_count}`:"—"}</td>
+      <td class="mono">${r.pricing.input_per_mtok}/${r.pricing.output_per_mtok}</td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+
+async function renderBudgets(view){
+  const [budgets, requests] = await Promise.all([api("/api/budgets"), api("/api/requests?limit=200")]);
+  const projects = [...new Set(requests.map(r=>r.project).filter(Boolean))];
+  view.innerHTML = `<h1>Budgets</h1><p class="sub">A budget blocks new requests for the project with HTTP 402 once exhausted.</p>
+    <div class="card">${budgets.length? budgets.map(b=>`<div style="margin-bottom:14px">
+      <div class="row" style="justify-content:space-between"><strong>${esc(b.project)}</strong>
+      <span class="mono">${money(b.spent_usd)} / ${money(b.limit_usd)} · ${esc(b.period)}</span></div>
+      <div class="bar" style="margin-top:6px"><div style="width:${Math.min(100, Math.round(b.spent_usd/Math.max(0.000001,b.limit_usd)*100))}%;
+        background:${b.exceeded?"var(--err)":"linear-gradient(90deg,var(--ok),var(--accent2))"}"></div></div></div>`).join("")
+      :`<div class="empty">No budgets configured. Requests are not capped.</div>`}</div>
+    <h2>Set a budget</h2><div class="card"><div class="row">
+      <div class="grow"><label class="field">Project</label><input id="b-project" placeholder="demo" /></div>
+      <div><label class="field">Limit (USD)</label><input id="b-limit" type="number" step="0.01" value="5" /></div>
+      <div><label class="field">Period</label><select id="b-period"><option>monthly</option><option>daily</option></select></div>
+      <div style="align-self:end"><button class="btn" id="b-save">Save</button></div>
+    </div>${projects.length?`<p class="muted">Projects seen in traffic: ${projects.map(esc).join(", ")}</p>`:""}</div>`;
+  document.getElementById("b-save").onclick = async () => {
+    const project = document.getElementById("b-project").value.trim();
+    if(!project) return alert("Project name is required.");
+    await api("/api/budgets", {method:"POST", body:JSON.stringify({project,
+      limit_usd: parseFloat(document.getElementById("b-limit").value),
+      period: document.getElementById("b-period").value})});
+    render();
+  };
+}
+
+async function renderPlayground(view){
+  view.innerHTML = `<h1>Routing Playground</h1><p class="sub">Ask the engine how it would classify and route a prompt — no provider call is made.</p>
+    <div class="card"><label class="field">Prompt</label>
+      <textarea id="pg-text" rows="5">Write a Python function that parses a CSV file and validates each row.</textarea>
+      <div class="row" style="margin-top:10px">
+        <div><label class="field">Strategy</label><select id="pg-strategy">
+          <option value="">balanced</option><option>cost</option><option>quality</option><option>speed</option><option>local_first</option></select></div>
+        <div><label class="field">Min quality</label><input id="pg-quality" type="number" step="0.05" min="0" max="1" value="0" /></div>
+        <div style="align-self:end"><button class="btn" id="pg-go">Explain</button></div>
+        <div style="align-self:end"><button class="btn ghost" id="pg-call">Call provider</button></div>
+      </div></div>
+    <div id="pg-out" style="margin-top:16px"></div>`;
+  const body = ()=>JSON.stringify({model:"mi-auto",
+    messages:[{role:"user",content:document.getElementById("pg-text").value}],
+    strategy: document.getElementById("pg-strategy").value || null,
+    min_quality: parseFloat(document.getElementById("pg-quality").value||"0")});
+  const show = (data) => {
+    const d = data.decision, c = data.classification;
+    document.getElementById("pg-out").innerHTML = `
+      <div class="grid kpis">${kpi("Category", c.category.replace(/_/g," "), `complexity ${c.complexity}`)}
+      ${kpi("Model", d.chosen_model||"—", d.provider||"no candidate")}
+      ${kpi("Strategy", d.strategy, (d.applied_rules||[]).join(", ")||"no rules")}
+      ${kpi("Estimated cost", money(d.estimated_cost), `~${c.prompt_tokens} prompt tokens`)}</div>
+      <div class="card" style="margin-top:14px"><div class="kl">Reason</div><p>${esc(d.reason)}</p>
+      ${data.provider_call?`<h2>Provider response</h2><pre>${esc(JSON.stringify(data.provider_call,null,2))}</pre>`:""}
+      <h2>Candidates</h2><pre>${esc(JSON.stringify(d.candidates,null,2))}</pre></div>`;
+  };
+  document.getElementById("pg-go").onclick = async () => show(await api("/api/routing/explain",{method:"POST",body:body()}));
+  document.getElementById("pg-call").onclick = async () => show(await api("/api/routing/test",{method:"POST",body:body()}));
+}
+
+async function renderSettings(view){
+  const [s, health] = await Promise.all([api("/api/settings"), api("/api/health")]);
+  view.innerHTML = `<h1>Settings</h1><p class="sub">Runtime configuration. Change these through environment variables.</p>
+    <div class="card"><table><tbody>
+      ${[["Version",s.version],["Database",s.database],["Bind",s.host+":"+s.port],
+         ["Request timeout",s.request_timeout+" s"],["Max attempts",s.max_attempts],
+         ["Breaker threshold",s.breaker_threshold+" failures / "+s.breaker_cooldown+" s"],
+         ["Secrets file",s.secrets_file],["API auth",s.auth_required?"bearer token required":"open on loopback"]]
+        .map(([k,v])=>`<tr><td class="muted" style="width:200px">${esc(k)}</td><td class="mono">${esc(v)}</td></tr>`).join("")}
+    </tbody></table></div>
+    <h2>Environment</h2>
+    <div class="card mono muted" style="line-height:2">
+      MI_ROUTER_HOME · MI_ROUTER_DB · MI_ROUTER_HOST · MI_ROUTER_PORT<br>
+      MI_ROUTER_API_KEY · MI_ROUTER_TIMEOUT · MI_ROUTER_MAX_ATTEMPTS<br>
+      MI_ROUTER_BREAKER_THRESHOLD · MI_ROUTER_BREAKER_COOLDOWN<br>
+      Provider keys: OPENAI_API_KEY · ANTHROPIC_API_KEY · GEMINI_API_KEY
+    </div>
+    <h2>Privacy</h2>
+    <div class="card">Requests go only to the providers you configure. No telemetry is sent anywhere.
+    Prompt bodies are not stored in the database; only token counts, routing metadata and outcomes are.</div>`;
+}
+
+document.getElementById("refresh").onclick = () => render();
+(async function boot(){
+  try{
+    const health = await api("/api/health");
+    document.getElementById("health").textContent = `v${health.version} · ${health.status} · ${health.models} models`;
+    document.getElementById("authpill").textContent = health.auth_required ? "auth: required" : "auth: loopback";
+  }catch(err){
+    document.getElementById("health").textContent = "api unreachable";
+  }
+  render();
+})();
+</script>
+</body>
+</html>

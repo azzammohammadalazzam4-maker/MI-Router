@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mi-router"
+version = "1.0.0"
+description = "MI-Router - intelligent model routing infrastructure between apps and AI providers"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "محمد حسام العزام (Muhammad Husam Al-Azzam)" }]
+dependencies = [
+  "fastapi>=0.110",
+  "pydantic>=2.5",
+  "uvicorn>=0.27",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+mi-router = "mi_router.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mi_router*"]
+
+[tool.setuptools.package-data]
+mi_router = ["dashboard/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+asyncio_mode = "auto"
